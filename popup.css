@@ -420,6 +420,10 @@ input[type="number"]:focus {
   align-items: center;
 }
 
+.input-model {
+  flex: 1;
+}
+
 .hint-inline {
   font-size: 10px;
   color: #475569;

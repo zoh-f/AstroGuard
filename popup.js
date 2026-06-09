@@ -2,12 +2,13 @@ let activeFilter = null; // null | 'bot' | 'suspicious' | 'human'
 
 document.addEventListener('DOMContentLoaded', () => {
   loadResults();
-  loadApiKey();
+  loadLlmSettings();
   loadRedditAuth();
   loadBotSettings();
 
   document.getElementById('btnScan').addEventListener('click', triggerScan);
-  document.getElementById('btnSave').addEventListener('click', saveApiKey);
+  document.getElementById('btnSaveLlm').addEventListener('click', saveLlmSettings);
+  document.getElementById('btnTestLlm').addEventListener('click', testLlmConnection);
   document.getElementById('btnClear').addEventListener('click', clearCache);
   document.getElementById('btnLogin').addEventListener('click', handleRedditLogin);
   document.getElementById('botAction').addEventListener('change', saveBotSettings);
@@ -211,36 +212,6 @@ function renderResults(results, pending, threadOpen) {
 
 // ---- Counter animation helpers ----
 
-function animateCounter(element, start, end, duration = 400) {
-  if (start === end) return; // avoid useless animation
-
-  const startTime = performance.now();
-
-  function update(currentTime) {
-    const progress = Math.min((currentTime - startTime) / duration, 1);
-
-    // smooth ease-out
-    const eased = 1 - Math.pow(1 - progress, 3);
-
-    const value = Math.floor(start + (end - start) * eased);
-    element.textContent = value;
-
-    if (progress < 1) {
-      requestAnimationFrame(update);
-    } else {
-      element.textContent = end;
-    }
-  }
-
-  requestAnimationFrame(update);
-}
-
-// small upward motion for visual feedback
-function bump(el) {
-  el.classList.add('bump');
-  setTimeout(() => el.classList.remove('bump'), 150);
-}
-
 // ---- Rolling counter system ----
 
 const DIGIT_HEIGHT = 22; // adjust if font-size changes
@@ -323,15 +294,6 @@ function setSummary(total, bots, sus, humans) {
     document.getElementById('statHuman'), humans);
 }
 
-function updateStat(el, newValue) {
-  const currentValue = parseInt(el.textContent) || 0;
-
-  if (currentValue === newValue) return;
-
-  animateCounter(el, currentValue, newValue);
-  bump(el);
-}
-
 // ---- Trigger a scan on the active tab ----
 
 function triggerScan() {
@@ -354,20 +316,56 @@ function triggerScan() {
     }, 3000);
   });
 }
-// ---- API key management ----
+// ---- Local LLM (Ollama) settings ----
 
-function loadApiKey() {
-  chrome.storage.sync.get('geminiApiKey', res => {
-    if (res.geminiApiKey) {
-      document.getElementById('apiKey').value = res.geminiApiKey;
-    }
+function loadLlmSettings() {
+  chrome.storage.sync.get(['ollamaEndpoint', 'ollamaModel'], res => {
+    document.getElementById('ollamaEndpoint').value =
+      res.ollamaEndpoint || 'http://127.0.0.1:11434';
+    document.getElementById('ollamaModel').value =
+      res.ollamaModel || 'llama3.2';
   });
 }
 
-function saveApiKey() {
-  const key = document.getElementById('apiKey').value.trim();
-  chrome.storage.sync.set({ geminiApiKey: key }, () => {
-    flash('btnSave', 'Saved!', 'Save');
+function saveLlmSettings() {
+  const endpoint = document.getElementById('ollamaEndpoint').value.trim()
+    || 'http://127.0.0.1:11434';
+  const model = document.getElementById('ollamaModel').value.trim() || 'llama3.2';
+  chrome.storage.sync.set({ ollamaEndpoint: endpoint, ollamaModel: model }, () => {
+    flash('btnSaveLlm', 'Saved!', 'Save');
+  });
+}
+
+function testLlmConnection() {
+  const status = document.getElementById('llmStatus');
+  const btn = document.getElementById('btnTestLlm');
+  btn.textContent = 'Testing…';
+  btn.disabled = true;
+  status.textContent = 'Checking Ollama connection…';
+  status.style.color = '';
+
+  saveLlmSettings();
+
+  chrome.runtime.sendMessage({ type: 'testOllama' }, res => {
+    btn.disabled = false;
+    btn.textContent = 'Test';
+
+    if (!res?.ok) {
+      status.textContent =
+        `Cannot reach Ollama at ${res?.endpoint || 'localhost'}. Is it running?`;
+      status.style.color = '#ef4444';
+      return;
+    }
+
+    if (!res.modelReady) {
+      status.textContent =
+        `Connected, but "${res.model}" is not installed. Run: ollama pull ${res.model}`;
+      status.style.color = '#f59e0b';
+      return;
+    }
+
+    status.textContent = `Connected — ${res.model} is ready for Tier 2 analysis.`;
+    status.style.color = '#22c55e';
   });
 }
 

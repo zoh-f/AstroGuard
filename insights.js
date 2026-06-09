@@ -357,7 +357,7 @@
     'Suspicious link domains': 'Links to .live, .shop, or similar domains are commonly associated with spam bots.',
     'Many duplicate comments': 'Posting identical comments repeatedly is a clear indicator of automated spamming.',
     'Duplicate comments': 'Repeated identical comments suggest scripted behavior.',
-    'LLM bot analysis': 'Gemini AI analysis flagged behavioral patterns consistent with bot activity.',
+    'LLM bot analysis': 'Local LLM analysis flagged behavioral patterns consistent with bot activity.',
     'AI content detection': 'Statistical analysis suggests the writing style is consistent with AI-generated text.',
     'Known bot': 'This account is in the known-bot database.',
   };

@@ -68,14 +68,19 @@
       (type: installed app, use the redirect URI above)
     </p>
 
-    <label for="apiKey">Gemini API Key</label>
+    <label for="ollamaEndpoint">Local LLM (Ollama)</label>
     <div class="row">
-      <input type="password" id="apiKey" placeholder="Paste key for Tier 3 analysis">
-      <button id="btnSave" class="btn btn-green">Save</button>
+      <input type="text" id="ollamaEndpoint" placeholder="http://127.0.0.1:11434">
+      <button id="btnSaveLlm" class="btn btn-green">Save</button>
     </div>
+    <div class="row row-compact">
+      <input type="text" id="ollamaModel" placeholder="llama3.2" class="input-model">
+      <button id="btnTestLlm" class="btn btn-ghost">Test</button>
+    </div>
+    <p class="hint" id="llmStatus">Tier 2 analysis uses a local Ollama model — no API key needed.</p>
     <p class="hint">
-      Required for deep LLM analysis.
-      <a href="https://aistudio.google.com/apikey" target="_blank">Get a free key</a>
+      <a href="https://ollama.com/download" target="_blank">Install Ollama</a>, then run
+      <code>ollama pull llama3.2</code>
     </p>
 
     <label for="botAction">Bot Comment Action</label>

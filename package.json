@@ -1,5 +1,9 @@
 {
-  "dependencies": {
+  "name": "astroguard",
+  "version": "1.0.0",
+  "description": "Chrome extension that detects Reddit bots and astroturfing",
+  "private": true,
+  "devDependencies": {
     "chrome-types": "^0.1.425"
   }
 }

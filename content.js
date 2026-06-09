@@ -254,7 +254,7 @@
           ${r.llmSkipped ? `
             <div class="redbot-card-llm">
               <div class="redbot-card-sigs-title">AI Analysis Skipped</div>
-              <p>${r.llmReason || 'No API key'}</p>
+              <p>${r.llmReason || 'Ollama unavailable — check extension settings'}</p>
             </div>` : ''}
         </div>`;
     }
@@ -665,7 +665,7 @@
         <button class="redbot-pp-deep-btn" id="redbot-deep-btn">
           Deep Analysis (LLM)
         </button>
-        <p class="redbot-pp-deep-hint">Runs Gemini on up to 50 comments for a thorough assessment. Requires API key.</p>
+        <p class="redbot-pp-deep-hint">Runs a local Ollama model on up to 50 comments for a thorough assessment.</p>
       ` : `
         <div class="redbot-pp-deep-done">Deep analysis complete</div>
       `}`;

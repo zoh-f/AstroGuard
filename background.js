@@ -676,20 +676,26 @@ function runHeuristics(aboutData, commentsPayload) {
   };
 }
 
-// ----- Tier 2 — Gemini LLM -----
+// ----- Tier 2 — Local LLM (Ollama) -----
 
-async function getApiKey() {
+const DEFAULT_OLLAMA_ENDPOINT = 'http://127.0.0.1:11434';
+const DEFAULT_OLLAMA_MODEL = 'llama3.2';
+
+async function getLlmSettings() {
   return new Promise(r =>
-    chrome.storage.sync.get('geminiApiKey', res => r(res.geminiApiKey || ''))
+    chrome.storage.sync.get(['ollamaEndpoint', 'ollamaModel'], res => ({
+      endpoint: (res.ollamaEndpoint || DEFAULT_OLLAMA_ENDPOINT).replace(/\/$/, ''),
+      model: res.ollamaModel || DEFAULT_OLLAMA_MODEL,
+    }))
   );
 }
 
-function safeParseGeminiJSON(raw) {
+function safeParseLlmJSON(raw) {
   const text = raw.replace(/```json\n?|\n?```/g, '').trim();
 
   try { return JSON.parse(text); } catch (_) {}
 
-  // Gemini sometimes truncates mid-string — try closing open strings/braces
+  // LLM responses sometimes truncate mid-string — try closing open strings/braces
   let patched = text;
   const openQuotes = (patched.match(/(?<!\\)"/g) || []).length;
   if (openQuotes % 2 !== 0) patched += '"';
@@ -719,13 +725,29 @@ function safeParseGeminiJSON(raw) {
   throw new SyntaxError('Could not parse LLM response');
 }
 
-async function runLLM(aboutPayload, commentsPayload, prior) {
-  console.log(`[AstroGuard] LLM — u/${prior.meta.username}, calling Gemini`);
-  const apiKey = await getApiKey();
-  if (!apiKey) {
-    console.warn('[AstroGuard] LLM — skipped, no API key set');
-    return { ...prior, tier: 2, llmSkipped: true, llmReason: 'No API key set' };
+async function testOllamaConnection() {
+  const { endpoint, model } = await getLlmSettings();
+  try {
+    const res = await fetch(`${endpoint}/api/tags`, { method: 'GET' });
+    if (!res.ok) throw new Error(`Ollama ${res.status}`);
+    const json = await res.json();
+    const models = (json.models || []).map(m => m.name);
+    const hasModel = models.some(name => name === model || name.startsWith(`${model}:`));
+    return {
+      ok: true,
+      endpoint,
+      model,
+      models,
+      modelReady: hasModel,
+    };
+  } catch (err) {
+    return { ok: false, endpoint, model, error: err.message };
   }
+}
+
+async function runLLM(aboutPayload, commentsPayload, prior) {
+  const { endpoint, model } = await getLlmSettings();
+  console.log(`[AstroGuard] LLM — u/${prior.meta.username}, calling Ollama (${model})`);
 
   const samples = commentsPayload.data.children
     .filter(c => c.kind === 't1')
@@ -764,41 +786,36 @@ Respond with ONLY valid JSON, no markdown fences:
 {"score": <0-100>, "reasoning": "<1-2 sentence explanation>", "aiContentScore": <0-100>, "aiContentNote": "<1 sentence about AI writing detection>"}`;
 
   const requestBody = {
-    contents: [{ parts: [{ text: prompt }] }],
-    generationConfig: {
-      temperature: 0.2,
-      maxOutputTokens: 4096,
-      responseMimeType: 'application/json',
-    },
+    model,
+    prompt,
+    stream: false,
+    format: 'json',
+    options: { temperature: 0.2, num_predict: 4096 },
   };
 
   try {
     let text = '';
     for (let attempt = 0; attempt < 2; attempt++) {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(requestBody),
-        }
-      );
+      const res = await fetch(`${endpoint}/api/generate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(requestBody),
+      });
 
-      if (!res.ok) throw new Error(`Gemini ${res.status}`);
+      if (!res.ok) throw new Error(`Ollama ${res.status}`);
 
       const json = await res.json();
-      const candidate = json.candidates?.[0];
-      text = candidate?.content?.parts?.[0]?.text || '';
+      text = json.response || '';
 
-      if (candidate?.finishReason === 'MAX_TOKENS' && attempt === 0) {
-        console.warn('[RedBot] LLM response truncated, retrying with higher budget');
-        requestBody.generationConfig.maxOutputTokens = 8192;
+      if (json.done_reason === 'length' && attempt === 0) {
+        console.warn('[AstroGuard] LLM response truncated, retrying with higher budget');
+        requestBody.options.num_predict = 8192;
         continue;
       }
       break;
     }
 
-    const parsed = safeParseGeminiJSON(text);
+    const parsed = safeParseLlmJSON(text);
 
     const llmScore = parsed.score;
     const aiScore = parsed.aiContentScore ?? 0;
@@ -1069,6 +1086,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     chrome.storage.local.get('insightsDb', data => {
       sendResponse(data.insightsDb || null);
     });
+    return true;
+  }
+
+  if (msg.type === 'testOllama') {
+    testOllamaConnection().then(sendResponse);
     return true;
   }
 
